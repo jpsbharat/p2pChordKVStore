@@ -36,7 +36,7 @@ The system is organized into three cohesive layers:
 ### Transport Layer (com.p2p.chord.net)
 
 - MessageType.java: Defines 7 single-byte RPC opcodes (PING, FIND_SUCCESSOR, GET_PREDECESSOR, NOTIFY, PUT, GET, RESPONSE) for compact wire headers.
-- Frame.java: Wraps every message in a 14-byte header ([1B Magic 0x43][1B Type][8B CorrelationId][4B Length]) + variable payload. This guarantees clean message boundaries over streaming TCP connections.
+- Frame.java: Wraps every message in a 14-byte header (`[1B Magic 0x43][1B Type][8B CorrelationId][4B Length]`) + variable payload. This guarantees clean message boundaries over streaming TCP connections.
 - NioServer.java: Runs a dedicated Selector thread to accept sockets and buffer incoming bytes per connection without blocking. Complete frames are dispatched to a 4-thread ExecutorService pool, and outbound responses are synchronized per SocketChannel.
 - NioClient.java: Opens outbound SocketChannel connections to target peers, writes encoded Frame packets, and reads back length-prefixed responses.
 
@@ -62,7 +62,7 @@ The system is organized into three cohesive layers:
 
 - Hash: node1 hashes "user:01" into a 32-bit ChordId.
 - Route: node1 calls findSuccessor(keyId), hopping across finger table pointers via FIND_SUCCESSOR RPCs until it finds the node whose interval (predecessor.id, node.id] owns that hash.
-- Store: node1 sends a PUT frame ([4B keyLen][key][value]) directly to the owner node, which writes the entry into its local ConcurrentHashMap.
+- Store: node1 sends a PUT frame (`[4B keyLen][key][value]`) directly to the owner node, which writes the entry into its local ConcurrentHashMap.
 - Retrieve: When node3.get("user:01") runs, it independently resolves the exact same owner node via findSuccessor and fetches the bytes with a GET RPC.
 
 
