@@ -3,7 +3,10 @@ package com.p2p.chord.net;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
-import java.nio.channels.*;
+import java.nio.channels.SelectionKey;
+import java.nio.channels.Selector;
+import java.nio.channels.ServerSocketChannel;
+import java.nio.channels.SocketChannel;
 import java.util.Iterator;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -61,16 +64,25 @@ public class NioServer implements AutoCloseable {
         ByteBuffer readBuf = (ByteBuffer) key.attachment();
         try {
             int bytesRead = channel.read(readBuf);
-            if (bytesRead == -1) { channel.close(); return; }
+            if (bytesRead == -1) {
+                channel.close();
+                return;
+            }
             readBuf.flip();
             while (readBuf.remaining() >= Frame.HEADER_SIZE) {
                 readBuf.mark();
                 byte magic = readBuf.get();
-                if (magic != Frame.MAGIC) { channel.close(); return; }
+                if (magic != Frame.MAGIC) {
+                    channel.close();
+                    return;
+                }
                 MessageType type = MessageType.fromCode(readBuf.get());
                 long corrId = readBuf.getLong();
                 int len = readBuf.getInt();
-                if (readBuf.remaining() < len) { readBuf.reset(); break; }
+                if (readBuf.remaining() < len) {
+                    readBuf.reset();
+                    break;
+                }
                 byte[] payload = new byte[len];
                 readBuf.get(payload);
                 Frame req = new Frame(type, corrId, payload);
@@ -82,13 +94,17 @@ public class NioServer implements AutoCloseable {
                             synchronized (channel) {
                                 while (out.hasRemaining()) channel.write(out);
                             }
-                        } catch (IOException ignored) { }
+                        } catch (IOException ignored) {
+                        }
                     }
                 });
             }
             readBuf.compact();
         } catch (IOException e) {
-            try { channel.close(); } catch (IOException ignored) { }
+            try {
+                channel.close();
+            } catch (IOException ignored) {
+            }
         }
     }
 

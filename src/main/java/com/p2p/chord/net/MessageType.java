@@ -1,15 +1,24 @@
 package com.p2p.chord.net;
 
 public enum MessageType {
-    PING((byte) 1), FIND_SUCCESSOR((byte) 2), NOTIFY((byte) 3),
-    PUT((byte) 4), GET((byte) 5), RESPONSE((byte) 6);
+    PING((byte) 1),
+    FIND_SUCCESSOR((byte) 2),
+    GET_PREDECESSOR((byte) 3),
+    NOTIFY((byte) 4),
+    PUT((byte) 5),
+    GET((byte) 6),
+    RESPONSE((byte) 7);
 
     public final byte code;
 
-    MessageType(byte code) { this.code = code; }
+    MessageType(byte code) {
+        this.code = code;
+    }
 
     public static MessageType fromCode(byte code) {
-        for (MessageType type : values()) if (type.code == code) return type;
-        throw new IllegalArgumentException("Unknown message type: " + code);
+        for (MessageType t : values()) {
+            if (t.code == code) return t;
+        }
+        throw new IllegalArgumentException("Unknown message code: " + code);
     }
 }
