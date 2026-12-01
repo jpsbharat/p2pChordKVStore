@@ -1,0 +1,64 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: chord
+spec:
+  clusterIP: None
+  selector:
+    app: chord
+  ports:
+    - name: chord
+      port: 9001
+      targetPort: 9001
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: chord
+spec:
+  serviceName: chord
+  replicas: 3
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      app: chord
+  template:
+    metadata:
+      labels:
+        app: chord
+    spec:
+      containers:
+        - name: chord
+          image: p2p-chord-kv-store:local
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: CHORD_POD_MODE
+              value: "true"
+            - name: CHORD_HOST
+              value: "0.0.0.0"
+            - name: CHORD_PORT
+              value: "9001"
+            - name: CHORD_BOOTSTRAP_HOST
+              value: "chord-0.chord"
+            - name: CHORD_BOOTSTRAP_PORT
+              value: "9001"
+          ports:
+            - name: chord
+              containerPort: 9001
+          readinessProbe:
+            tcpSocket:
+              port: 9001
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: 9001
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi

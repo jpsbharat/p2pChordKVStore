@@ -1,0 +1,40 @@
+services:
+  chord-0:
+    build:
+      context: .
+    image: p2p-chord-kv-store:local
+    container_name: chord-0
+    environment:
+      CHORD_POD_MODE: "true"
+      CHORD_HOST: "0.0.0.0"
+      CHORD_PORT: "9001"
+    ports:
+      - "9001:9001"
+
+  chord-1:
+    image: p2p-chord-kv-store:local
+    container_name: chord-1
+    depends_on:
+      - chord-0
+    environment:
+      CHORD_POD_MODE: "true"
+      CHORD_HOST: "0.0.0.0"
+      CHORD_PORT: "9001"
+      CHORD_BOOTSTRAP_HOST: "chord-0"
+      CHORD_BOOTSTRAP_PORT: "9001"
+    ports:
+      - "9002:9001"
+
+  chord-2:
+    image: p2p-chord-kv-store:local
+    container_name: chord-2
+    depends_on:
+      - chord-0
+    environment:
+      CHORD_POD_MODE: "true"
+      CHORD_HOST: "0.0.0.0"
+      CHORD_PORT: "9001"
+      CHORD_BOOTSTRAP_HOST: "chord-0"
+      CHORD_BOOTSTRAP_PORT: "9001"
+    ports:
+      - "9003:9001"
