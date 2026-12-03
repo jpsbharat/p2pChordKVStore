@@ -1,8 +1,10 @@
 package com.p2p.chord.net;
 
+import java.io.Closeable;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
+import java.nio.channels.ClosedSelectorException;
 import java.nio.channels.SelectionKey;
 import java.nio.channels.Selector;
 import java.nio.channels.ServerSocketChannel;
@@ -13,11 +15,19 @@ import java.util.concurrent.Executors;
 import java.util.function.Function;
 
 public class NioServer implements AutoCloseable {
+    private static final long SHUTDOWN_TIMEOUT_MS = 5_000;
+
     private final Selector selector;
     private final ServerSocketChannel serverChannel;
-    private final ExecutorService workers = Executors.newFixedThreadPool(4);
+    // Must not be a small fixed-size pool: FIND_SUCCESSOR handlers forward the lookup to another node and block on
+    // the reply. With a fixed pool, concurrent lookups can occupy every worker on every node while each waits for
+    // another node's (equally exhausted) pool, deadlocking the whole ring. Forwarding chains are finite (each hop is
+    // strictly closer to the target id), so an elastic pool always makes progress; idle threads expire after 60s.
+    private final ExecutorService workers = Executors.newCachedThreadPool();
     private final Function<Frame, Frame> requestHandler;
     private volatile boolean running = true;
+    private boolean closed;      // guarded by this
+    private Thread loopThread;   // guarded by this
 
     public NioServer(int port, Function<Frame, Frame> requestHandler) throws IOException {
         this.requestHandler = requestHandler;
@@ -28,15 +38,23 @@ public class NioServer implements AutoCloseable {
         this.serverChannel.register(selector, SelectionKey.OP_ACCEPT);
     }
 
-    public void start() {
-        Thread loopThread = new Thread(this::eventLoop, "chord-nio-selector");
+    public synchronized void start() {
+        if (closed) throw new IllegalStateException("Server already closed");
+        if (loopThread != null) throw new IllegalStateException("Server already started");
+        loopThread = new Thread(this::eventLoop, "chord-nio-selector");
         loopThread.start();
     }
 
+    /**
+     * The selector thread is the only thread that touches the selector once started, including closing it.
+     * {@link #close()} merely flips {@code running}, wakes the selector and waits for this loop to exit, so the
+     * selector can never be closed underneath an in-progress {@code select()/selectedKeys()} call.
+     */
     private void eventLoop() {
         try {
             while (running) {
                 selector.select();
+                if (!running) break;
                 Iterator<SelectionKey> keys = selector.selectedKeys().iterator();
                 while (keys.hasNext()) {
                     SelectionKey key = keys.next();
@@ -48,6 +66,8 @@ public class NioServer implements AutoCloseable {
             }
         } catch (IOException e) {
             if (running) e.printStackTrace();
+        } finally {
+            releaseResources();
         }
     }
 
@@ -109,11 +129,47 @@ public class NioServer implements AutoCloseable {
     }
 
     @Override
-    public void close() throws IOException {
-        running = false;
+    public void close() {
+        Thread loop;
+        synchronized (this) {
+            if (closed) return;
+            closed = true;
+            running = false;
+            loop = loopThread;
+        }
+        if (loop == null) {
+            // Never started: no selector thread exists that could own the cleanup.
+            releaseResources();
+            return;
+        }
         selector.wakeup();
-        serverChannel.close();
-        selector.close();
+        if (loop != Thread.currentThread()) {
+            try {
+                loop.join(SHUTDOWN_TIMEOUT_MS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    /** Closes every registered channel (listener + accepted connections), the selector and the worker pool. */
+    private void releaseResources() {
+        try {
+            for (SelectionKey key : selector.keys()) {
+                closeQuietly(key.channel());
+            }
+        } catch (ClosedSelectorException ignored) {
+            // already released
+        }
+        closeQuietly(serverChannel);
+        closeQuietly(selector);
         workers.shutdownNow();
+    }
+
+    private static void closeQuietly(Closeable c) {
+        try {
+            c.close();
+        } catch (IOException ignored) {
+        }
     }
 }

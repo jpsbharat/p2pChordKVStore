@@ -67,6 +67,13 @@ public class ChordNode implements AutoCloseable {
                 return finger;
             }
         }
+        // Fingers are filled lazily by fixFingers() (one entry per tick), so shortly after a join they may all still
+        // point at this node. The successor is always a valid hop (it is finger[1] in the Chord paper); without this,
+        // findSuccessor() would answer "my successor" even for ids lying far beyond it.
+        NodeInfo succ = this.successor;
+        if (!succ.equals(self) && isStrictlyBetween(succ.id(), self.id(), id)) {
+            return succ;
+        }
         return self;
     }
 
@@ -107,13 +114,15 @@ public class ChordNode implements AutoCloseable {
     private void stabilize() {
         try {
             NodeInfo succ = this.successor;
-            if (succ.equals(self)) return;
-
-            NodeInfo x = rpcGetPredecessor(succ);
-            if (x != null && isStrictlyBetween(x.id(), self.id(), succ.id())) {
+            // x = successor.predecessor. A node that is its own successor (the seed before it has learned of any
+            // peer) must consult its *own* predecessor, otherwise it can never adopt a successor and the ring
+            // never closes.
+            NodeInfo x = succ.equals(self) ? this.predecessor : rpcGetPredecessor(succ);
+            if (x != null && !x.equals(self) && isStrictlyBetween(x.id(), self.id(), succ.id())) {
                 this.successor = x;
                 succ = x;
             }
+            if (succ.equals(self)) return; // still alone in the ring
             client.send(succ.host(), succ.port(), MessageType.NOTIFY, self.toBytes());
         } catch (Exception ignored) {
             // Peer temporarily unreachable; retry on next tick

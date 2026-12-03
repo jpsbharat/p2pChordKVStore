@@ -54,6 +54,8 @@ out/
 .springBeans
 .sts4-cache/
 bin/
+# ...but keep the project's start scripts (bin/chord.sh, bin/chord.cmd)
+!/bin/
 
 # VS Code
 .vscode/
